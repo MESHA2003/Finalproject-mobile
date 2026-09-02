@@ -1,22 +1,26 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-
-const API_BASE_URL = 'https://blue-houses-lead.loca.lt/api';
-
-const STORAGE_KEYS = {
-    AUTH_TOKEN: '@afyalink_token',
-    REFRESH_TOKEN: '@afyalink_refresh',
-    USER_DATA: '@afyalink_user',
-};
+import { STORAGE_KEYS } from '../utils/constants';
+import {
+    restoreSavedConnection,
+    findWorkingConnection,
+    getActiveBaseUrl,
+} from './connection';
 
 class ApiService {
     constructor() {
         this.api = axios.create({
-            baseURL: API_BASE_URL,
+            baseURL: getActiveBaseUrl(),
             timeout: 30000,
             headers: {
                 'Content-Type': 'application/json',
             },
+        });
+
+        // Restore the last known working connection (USB / WiFi / emulator)
+        // as early as possible, without blocking the first requests.
+        restoreSavedConnection().then((conn) => {
+            this.api.defaults.baseURL = conn.url;
         });
 
         this.api.interceptors.request.use(
@@ -38,14 +42,38 @@ class ApiService {
             (response) => response,
             async (error) => {
                 const originalRequest = error.config;
+
+                // ---- Connection failover ---------------------------------
+                // A network-level error (no HTTP response at all) means the
+                // current connection (WiFi, USB, ...) is down. Probe the other
+                // connection modes (e.g. switch from WiFi to USB) and retry
+                // the original request once on the new base URL.
+                // NOTE: error.config carries the OLD baseURL captured at
+                // request time - it must be overridden explicitly, otherwise
+                // axios reuses the dead URL even after switching.
+                if (!error.response && !originalRequest._failoverRetry) {
+                    originalRequest._failoverRetry = true;
+                    console.warn('Connection failed on:', this.api.defaults.baseURL, '- probing other connections...');
+                    const working = await findWorkingConnection();
+                    if (working) {
+                        console.warn('Switched connection to:', working.label, working.url);
+                        this.api.defaults.baseURL = working.url;
+                        originalRequest.baseURL = working.url;
+                        return this.api(originalRequest);
+                    }
+                }
+
                 if (error.response?.status === 401 && !originalRequest._retry) {
                     originalRequest._retry = true;
+                    // Make sure the retry uses the CURRENT connection, not the
+                    // one captured when the request was first made
+                    originalRequest.baseURL = this.api.defaults.baseURL;
                     try {
                         const refreshTokenStr = await AsyncStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN);
                         if (refreshTokenStr) {
                             const refreshToken = JSON.parse(refreshTokenStr);
                             const response = await axios.post(
-                                `${API_BASE_URL}/core/token/refresh/`,
+                                `${getActiveBaseUrl()}/core/token/refresh/`,
                                 { refresh: refreshToken }
                             );
                             if (response.data.access) {
@@ -55,21 +83,33 @@ class ApiService {
                             }
                         }
                     } catch (refreshError) {
-                        await AsyncStorage.multiRemove([
-                            STORAGE_KEYS.AUTH_TOKEN,
-                            STORAGE_KEYS.REFRESH_TOKEN,
-                            STORAGE_KEYS.USER_DATA,
-                        ]);
-                        // Force reload app to reset auth state
-                        // This triggers the authStore to re-check on next render
-                        if (typeof globalThis !== 'undefined') {
-                            // This will trigger checkAuthStatus on next app state change
+                        try {
+                            await AsyncStorage.multiRemove([
+                                STORAGE_KEYS.AUTH_TOKEN,
+                                STORAGE_KEYS.REFRESH_TOKEN,
+                                STORAGE_KEYS.USER_DATA,
+                            ]);
+                        } catch (e) {
+                            console.error('Error clearing storage after refresh failure:', e);
+                        }
+                        // Ensure the app auth state is updated so navigation returns to Login reliably
+                        // Lazy require to break the circular dependency: authStore -> api -> authStore
+                        try {
+                            const { useAuthStore } = require('../store/authStore');
+                            const { logout } = useAuthStore.getState();
+                            if (typeof logout === 'function') await logout();
+                        } catch (e) {
+                            console.error('Error invoking logout after token refresh failure:', e);
                         }
                     }
                 }
                 return Promise.reject(error);
             }
         );
+    }
+
+    getBaseUrl() {
+        return this.api.defaults.baseURL;
     }
 
     async get(url, config) {
@@ -107,8 +147,6 @@ export const distributionService = {
             quantity: data.quantity,
             notes: data.notes || '',
             distribution_date: new Date().toISOString(),
-            latitude: data.latitude,
-            longitude: data.longitude,
         });
     },
     addBeneficiary: async (distributionId, data) => {
@@ -116,6 +154,7 @@ export const distributionService = {
             first_name: data.first_name,
             last_name: data.last_name,
             age: data.age || 0,
+            quantity: data.quantity || 1,
             gender: data.gender || 'Female',
             phone: data.phone || '',
             notes: '',
@@ -123,6 +162,9 @@ export const distributionService = {
     },
     getMyAssignments: async () => {
         return apiService.get('/distribution/my-assignments/');
+    },
+    getMyInventory: async () => {
+        return apiService.get('/distribution/my-inventory/');
     },
     getMyDistributions: async () => {
         return apiService.get('/distribution/my-distributions/');

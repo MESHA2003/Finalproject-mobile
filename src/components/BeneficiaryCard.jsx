@@ -8,7 +8,7 @@ const BeneficiaryCard = ({ beneficiary, onRemove }) => {
             <View style={styles.info}>
                 <Text style={styles.name}>{beneficiary.first_name} {beneficiary.last_name}</Text>
                 <Text style={styles.details}>
-                    Age: {beneficiary.age || 'N/A'} | Gender: {beneficiary.gender}
+                    Age: {beneficiary.age || 'N/A'} | Qty: {beneficiary.quantity || 1} | Gender: {beneficiary.gender}
                     {beneficiary.phone ? ` | Phone: ${beneficiary.phone}` : ''}
                 </Text>
             </View>

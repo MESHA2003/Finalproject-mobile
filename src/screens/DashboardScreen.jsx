@@ -7,6 +7,7 @@ import {
     TouchableOpacity,
     RefreshControl,
     ActivityIndicator,
+    Alert,
 } from 'react-native';
 import { useAuthStore } from '../store/authStore';
 import { colors } from '../utils/colors';
@@ -28,6 +29,7 @@ const DashboardScreen = ({ navigation }) => {
     const [recentAssignments, setRecentAssignments] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    const [error, setError] = useState(null);
 
     useEffect(() => {
         fetchDashboardData();
@@ -35,6 +37,7 @@ const DashboardScreen = ({ navigation }) => {
 
     const fetchDashboardData = async () => {
         try {
+            setError(null);
             const assignmentsRes = await distributionService.getMyAssignments();
             const userAssignments = assignmentsRes.results || [];
 
@@ -59,6 +62,14 @@ const DashboardScreen = ({ navigation }) => {
             setRecentAssignments(userAssignments.slice(0, 5));
         } catch (error) {
             console.error('Dashboard error:', error);
+            const isNetworkError = !error.response || error.code === 'ECONNREFUSED' || error.code === 'ENOTFOUND' || error.code === 'ETIMEDOUT';
+            const message = isNetworkError
+                ? 'Cannot connect to the server. Please check that the backend is running and your network connection.'
+                : error.response?.data?.message || error.response?.data?.detail || 'Failed to load dashboard data';
+            setError(message);
+            if (!refreshing) {
+                Alert.alert('Connection Error', message, [{ text: 'OK' }]);
+            }
         } finally {
             setLoading(false);
             setRefreshing(false);
@@ -82,6 +93,17 @@ const DashboardScreen = ({ navigation }) => {
         return (
             <View style={styles.centerContainer}>
                 <ActivityIndicator size="large" color={colors.primary} />
+            </View>
+        );
+    }
+
+    if (error) {
+        return (
+            <View style={styles.centerContainer}>
+                <Text style={styles.errorText}>⚠️ {error}</Text>
+                <TouchableOpacity style={styles.retryButton} onPress={fetchDashboardData}>
+                    <Text style={styles.retryButtonText}>Retry</Text>
+                </TouchableOpacity>
             </View>
         );
     }
@@ -145,7 +167,7 @@ const DashboardScreen = ({ navigation }) => {
 
 const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+    centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
     welcomeSection: {
         backgroundColor: colors.primary,
         padding: 20,
@@ -177,6 +199,9 @@ const styles = StyleSheet.create({
     statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 },
     statusText: { fontSize: 10, color: colors.white, fontWeight: '500' },
     emptyText: { textAlign: 'center', color: colors.textSecondary, paddingVertical: 20 },
+    errorText: { color: colors.danger, fontSize: 16, textAlign: 'center', marginBottom: 20 },
+    retryButton: { backgroundColor: colors.primary, paddingHorizontal: 30, paddingVertical: 12, borderRadius: 8 },
+    retryButtonText: { color: colors.white, fontSize: 16, fontWeight: 'bold' },
 });
 
 export default DashboardScreen;

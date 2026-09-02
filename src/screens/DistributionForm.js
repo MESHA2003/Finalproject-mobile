@@ -16,7 +16,7 @@ const DistributionForm = ({ route, navigation }) => {
     const [notes, setNotes] = useState('');
     const [beneficiaries, setBeneficiaries] = useState([]);
     const [beneficiaryForm, setBeneficiaryForm] = useState({
-        first_name: '', last_name: '', age: '', gender: 'Female', phone: ''
+        first_name: '', last_name: '', age: '', quantity: '', gender: 'Female', phone: ''
     });
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
@@ -70,8 +70,8 @@ const DistributionForm = ({ route, navigation }) => {
             Alert.alert('Error', 'First name and last name are required');
             return;
         }
-        setBeneficiaries([...beneficiaries, { ...beneficiaryForm, id: Date.now(), age: parseInt(beneficiaryForm.age) || 0 }]);
-        setBeneficiaryForm({ first_name: '', last_name: '', age: '', gender: 'Female', phone: '' });
+        setBeneficiaries([...beneficiaries, { ...beneficiaryForm, id: Date.now(), age: parseInt(beneficiaryForm.age) || 0, quantity: parseInt(beneficiaryForm.quantity) || 1 }]);
+        setBeneficiaryForm({ first_name: '', last_name: '', age: '', quantity: '', gender: 'Female', phone: '' });
         setShowBeneficiaryModal(false);
     };
 
@@ -178,8 +178,8 @@ const DistributionForm = ({ route, navigation }) => {
                         {campaignItems.map(i => (
                             <Picker.Item
                                 key={i.id}
-                                label={`${i.inventory_item_name} (${i.remaining || i.quantity} left)`}
-                                value={i.inventory_item_id || i.id}
+                                label={`${i.inventory_item_name} (${i.quantity} left)`}
+                                value={i.inventory_item || i.id}
                             />
                         ))}
                     </Picker>
@@ -251,6 +251,7 @@ const DistributionForm = ({ route, navigation }) => {
                         <TextInput style={styles.modalInput} placeholder="First Name *" value={beneficiaryForm.first_name} onChangeText={(text) => setBeneficiaryForm({ ...beneficiaryForm, first_name: text })} />
                         <TextInput style={styles.modalInput} placeholder="Last Name *" value={beneficiaryForm.last_name} onChangeText={(text) => setBeneficiaryForm({ ...beneficiaryForm, last_name: text })} />
                         <TextInput style={styles.modalInput} placeholder="Age" keyboardType="numeric" value={beneficiaryForm.age} onChangeText={(text) => setBeneficiaryForm({ ...beneficiaryForm, age: text })} />
+                        <TextInput style={styles.modalInput} placeholder="Quantity" keyboardType="numeric" value={beneficiaryForm.quantity} onChangeText={(text) => setBeneficiaryForm({ ...beneficiaryForm, quantity: text })} />
 
                         <Text style={styles.modalLabel}>Gender</Text>
                         <View style={styles.modalPickerContainer}>

@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator } from 'react-native';
 import { useAuthStore } from '../store/authStore';
 import { authService } from '../services/api';
+import { getActiveConnection, findWorkingConnection, onConnectionChange } from '../services/connection';
 import { colors } from '../utils/colors';
 import Icon from '@expo/vector-icons/MaterialIcons';
 import { formatDateTime } from '../utils/helpers';
@@ -11,10 +12,31 @@ const ProfileScreen = ({ navigation }) => {
     const { user, logout } = useAuthStore();
     const [passwordChangeLogs, setPasswordChangeLogs] = useState([]);
     const [showPasswordModal, setShowPasswordModal] = useState(false);
+    const [connection, setConnection] = useState(getActiveConnection());
+    const [reconnecting, setReconnecting] = useState(false);
 
     useEffect(() => {
         loadPasswordChangeLogs();
+        const unsubscribe = onConnectionChange((conn) => setConnection(conn));
+        return unsubscribe;
     }, []);
+
+    const handleReconnect = async () => {
+        setReconnecting(true);
+        try {
+            const found = await findWorkingConnection();
+            if (found) {
+                Alert.alert('Connected', `Connected via ${found.label}`);
+            } else {
+                Alert.alert(
+                    'Not Connected',
+                    'Could not reach the backend.\n\n• Connect the USB cable and run usb_connect.bat on the PC, or\n• Join the same WiFi network as the PC.'
+                );
+            }
+        } finally {
+            setReconnecting(false);
+        }
+    };
 
     const loadPasswordChangeLogs = async () => {
         try {
@@ -65,8 +87,40 @@ const ProfileScreen = ({ navigation }) => {
                     <ProfileItem icon="email" label="Email" value={user?.email} />
                     <ProfileItem icon="phone" label="Phone" value={user?.phone} />
                     <ProfileItem icon="badge" label="Username" value={user?.username} />
-                    <ProfileItem icon="location-on" label="Region" value={user?.region} />
-                    <ProfileItem icon="map" label="District" value={user?.district} />
+                    <ProfileItem icon="verified-user" label="Role" value={user?.role === 'FieldOfficer' ? 'Field Officer' : user?.role} />
+                    <ProfileItem icon="check-circle" label="Status" value={user?.status} />
+                </View>
+
+                {/* Connection Section */}
+                <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>Connection</Text>
+                    <View style={styles.connectionRow}>
+                        <Icon
+                            name={connection.id === 'none' ? 'cloud-off' : 'sync'}
+                            size={20}
+                            color={connection.id === 'none' ? colors.danger : '#2e7d32'}
+                            style={styles.profileIcon}
+                        />
+                        <View style={styles.profileItemContent}>
+                            <Text style={styles.profileItemLabel}>Active Connection</Text>
+                            <Text style={styles.profileItemValue}>{connection.label}</Text>
+                            <Text style={styles.connectionDesc}>{connection.description}</Text>
+                        </View>
+                        <TouchableOpacity
+                            style={styles.reconnectButton}
+                            onPress={handleReconnect}
+                            disabled={reconnecting}
+                        >
+                            {reconnecting ? (
+                                <ActivityIndicator size="small" color={colors.primary} />
+                            ) : (
+                                <Icon name="refresh" size={20} color={colors.primary} />
+                            )}
+                        </TouchableOpacity>
+                    </View>
+                    <Text style={styles.connectionHint}>
+                        No WiFi? Connect the phone by USB cable and run usb_connect.bat on the PC — the app switches to USB automatically.
+                    </Text>
                 </View>
 
                 {/* Password Section */}
@@ -297,6 +351,27 @@ const styles = StyleSheet.create({
         color: colors.gray,
         marginBottom: 30,
         fontSize: 12,
+    },
+    connectionRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 8,
+    },
+    connectionDesc: {
+        fontSize: 11,
+        color: colors.gray,
+        marginTop: 2,
+    },
+    reconnectButton: {
+        padding: 10,
+        borderRadius: 20,
+        backgroundColor: colors.background,
+    },
+    connectionHint: {
+        fontSize: 11,
+        color: colors.gray,
+        marginTop: 10,
+        fontStyle: 'italic',
     },
 });
 

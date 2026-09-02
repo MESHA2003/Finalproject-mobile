@@ -18,6 +18,7 @@ const AddBeneficiaryScreen = ({ route, navigation }) => {
         first_name: '',
         last_name: '',
         age: '',
+        quantity: '',
         gender: 'Female',
         phone: '',
     });
@@ -32,6 +33,7 @@ const AddBeneficiaryScreen = ({ route, navigation }) => {
             onAdd({
                 ...form,
                 age: parseInt(form.age) || 0,
+                quantity: parseInt(form.quantity) || 1,
                 id: Date.now(),
             });
         }
@@ -67,6 +69,15 @@ const AddBeneficiaryScreen = ({ route, navigation }) => {
                     keyboardType="numeric"
                     value={form.age}
                     onChangeText={(text) => setForm({ ...form, age: text })}
+                />
+
+                <Text style={styles.label}>Quantity</Text>
+                <TextInput
+                    style={styles.input}
+                    placeholder="Enter quantity"
+                    keyboardType="numeric"
+                    value={form.quantity}
+                    onChangeText={(text) => setForm({ ...form, quantity: text })}
                 />
 
                 <Text style={styles.label}>Gender</Text>
